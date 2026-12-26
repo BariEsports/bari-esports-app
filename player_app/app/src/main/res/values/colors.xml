@@ -1,0 +1,13 @@
+<resources>
+    <color name="bg_dark">#0F1115</color>
+    <color name="surface_dark">#181B22</color>
+    <color name="surface_elevated">#222630</color>
+    <color name="accent_orange">#FF6D00</color>
+    <color name="whatsapp_green">#1E9E54</color>
+    <color name="text_primary">#F5F7FA</color>
+    <color name="text_secondary">#A6AEBC</color>
+    <color name="warning_bg">#2E2410</color>
+    <color name="warning_border">#C98A00</color>
+    <color name="error_bg">#33181B</color>
+    <color name="error_text">#FFB4AB</color>
+</resources>

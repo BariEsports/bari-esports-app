@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">Bari Esports</string>
+    <string name="subtitle">Fill in your team details below. No account needed — your phone will open WhatsApp or SMS with the message ready to send.</string>
+    <string name="complete_instruction">Tap Send in WhatsApp or your messaging app to complete registration.</string>
+    <string name="unofficial_disclaimer">Unofficial tournament registration app for Bari Esports. Not affiliated with, endorsed by, or sponsored by Garena.</string>
+</resources>
