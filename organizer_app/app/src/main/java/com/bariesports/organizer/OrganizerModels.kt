@@ -192,14 +192,14 @@ data class Tournament(
     val teams: List<TeamRecord> = emptyList(),
     val matches: List<MatchInfo> = listOf(MatchInfo(matchNumber = 1)),
 ) {
-    /** Avoids showing "Solo (Solo)" when the tournament name already equals the mode. */
+    /** Avoids repeating the mode (e.g. "Solo (Solo)" or "Sunday 8 PM Solo (Solo)"). */
     val displayLabel: String
         get() {
-            val base = if (name.trim().equals(mode.trim(), ignoreCase = true)) {
-                name.trim()
-            } else {
-                "$name ($mode)"
-            }
+            val trimmedName = name.trim()
+            val trimmedMode = mode.trim()
+            val alreadyHasMode = Regex("\\b${Regex.escape(trimmedMode)}\\b", RegexOption.IGNORE_CASE)
+                .containsMatchIn(trimmedName)
+            val base = if (alreadyHasMode) trimmedName else "$trimmedName ($trimmedMode)"
             return if (isSingleMatch) "$base · 1 Match" else "$base · ${matches.size} Matches"
         }
 

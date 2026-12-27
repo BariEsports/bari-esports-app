@@ -119,6 +119,7 @@ class OrganizerLogicTest {
     @Test
     fun avoidsDuplicateSoloLabel() {
         assertEquals("Solo", Tournament(name = "Solo", mode = "Solo").displayLabel.substringBefore(" · "))
+        assertEquals("Sunday 8 PM Solo", Tournament(name = "Sunday 8 PM Solo", mode = "Solo").displayLabel.substringBefore(" · "))
         assertEquals("Weekend Cup (Squad)", Tournament(name = "Weekend Cup", mode = "Squad").displayLabel.substringBefore(" · "))
     }
 

@@ -46,6 +46,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnEditPoints: MaterialButton
     private lateinit var contentContainer: LinearLayout
     private lateinit var bottomNav: BottomNavigationView
+    private lateinit var scrollView: android.widget.ScrollView
+    private lateinit var toolbar: com.google.android.material.appbar.MaterialToolbar
+    private lateinit var tournamentStrip: LinearLayout
 
     private var currentTab: Int = R.id.nav_teams
     private var selectedMatchId: String? = null
@@ -105,10 +108,22 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         val rootLayout = findViewById<LinearLayout>(R.id.rootLayout)
+        scrollView = findViewById(R.id.scrollView)
+        toolbar = findViewById(R.id.toolbar)
+        tournamentStrip = findViewById(R.id.tournamentStrip)
+        bottomNav = findViewById(R.id.bottomNav)
+
         ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
             v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+
+            // Keep team names & inputs fully visible above the keyboard
+            bottomNav.visibility = if (imeVisible) View.GONE else View.VISIBLE
+            val compactHeader = imeVisible && currentTab == R.id.nav_results
+            toolbar.visibility = if (compactHeader) View.GONE else View.VISIBLE
+            tournamentStrip.visibility = if (compactHeader) View.GONE else View.VISIBLE
             insets
         }
 
@@ -734,6 +749,16 @@ class MainActivity : AppCompatActivity() {
             row.addView(hSpacer(12))
             row.addView(tilKills)
             inner.addView(row)
+
+            val focusListener = View.OnFocusChangeListener { _, hasFocus ->
+                if (hasFocus) {
+                    scrollView.post {
+                        scrollView.smoothScrollTo(0, (card.top - 16).coerceAtLeast(0))
+                    }
+                }
+            }
+            etPlace.onFocusChangeListener = focusListener
+            etKills.onFocusChangeListener = focusListener
 
             card.addView(inner)
             contentContainer.addView(card)

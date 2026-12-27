@@ -17,6 +17,7 @@
 
     <!-- Active Tournament Selector Strip -->
     <LinearLayout
+        android:id="@+id/tournamentStrip"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/surface_dark"
@@ -58,6 +59,7 @@
         android:background="#2E2024" />
 
     <ScrollView
+        android:id="@+id/scrollView"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
