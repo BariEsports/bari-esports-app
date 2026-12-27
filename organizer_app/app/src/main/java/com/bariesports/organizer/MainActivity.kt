@@ -238,8 +238,7 @@ class MainActivity : AppCompatActivity() {
             val inner = cardLayout()
             inner.addView(makeSubHeading(team.teamName))
 
-            val matchTitle = matchesById[team.assignedMatchId]?.displayTitle ?: "Unassigned"
-            inner.addView(makeMuted("${team.mode}  •  $matchTitle"))
+            inner.addView(makeMuted("${team.mode}  •  All matches"))
             inner.addView(spacer(6))
             inner.addView(makeBody(team.players.mapIndexed { i, p -> "${i + 1}. $p" }.joinToString("\n")))
             inner.addView(spacer(10))
@@ -361,26 +360,10 @@ class MainActivity : AppCompatActivity() {
         layout.addView(spacer(10))
         layout.addView(warnView)
 
-        layout.addView(spacer(10))
-        layout.addView(makeMuted("Assign to match:"))
-        val matchSpinner = Spinner(this)
-        layout.addView(matchSpinner)
-
         fun selectedTarget(): Tournament = store.tournaments.getOrNull(tourneySpinner.selectedItemPosition) ?: t
 
         fun refreshForTarget(dialog: androidx.appcompat.app.AlertDialog?) {
             val target = selectedTarget()
-            val matchLabels = if (target.isSingleMatch) {
-                target.matches.map { it.displayTitle }
-            } else {
-                listOf("Unassigned") + target.matches.map { it.displayTitle }
-            }
-            matchSpinner.adapter = ArrayAdapter(
-                this@MainActivity,
-                android.R.layout.simple_spinner_dropdown_item,
-                matchLabels,
-            )
-
             val conflicts = RegistrationParser.checkConflicts(parsed, target.teams)
             if (conflicts.hasAny) {
                 val warnings = buildString {
@@ -422,18 +405,11 @@ class MainActivity : AppCompatActivity() {
                     toast("Duplicate team or player name in this tournament.")
                     return@setPositiveButton
                 }
-                val assignedId = if (target.isSingleMatch) {
-                    target.matches.getOrNull(matchSpinner.selectedItemPosition)?.id
-                } else if (matchSpinner.selectedItemPosition == 0) {
-                    null
-                } else {
-                    target.matches.getOrNull(matchSpinner.selectedItemPosition - 1)?.id
-                }
                 val newTeam = TeamRecord(
                     teamName = parsed.teamName,
                     mode = parsed.mode,
                     players = parsed.players,
-                    assignedMatchId = assignedId,
+                    assignedMatchId = null,
                 )
                 store = store.copy(
                     tournaments = store.tournaments.map {
@@ -473,21 +449,11 @@ class MainActivity : AppCompatActivity() {
             setText(team.players.joinToString("\n"))
             setTextColor(Color.WHITE)
         }
-        val matchLabels = listOf("Unassigned") + t.matches.map { it.displayTitle }
-        val spinner = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, matchLabels)
-            val idx = t.matches.indexOfFirst { it.id == team.assignedMatchId }
-            setSelection(if (idx >= 0) idx + 1 else 0)
-        }
-
         layout.addView(makeMuted("Team name"))
         layout.addView(etTeam)
         layout.addView(spacer(8))
         layout.addView(makeMuted("Players (one per line)"))
         layout.addView(etPlayers)
-        layout.addView(spacer(8))
-        layout.addView(makeMuted("Assigned match"))
-        layout.addView(spinner)
 
         MaterialAlertDialogBuilder(this)
             .setTitle("Edit Team")
@@ -511,15 +477,10 @@ class MainActivity : AppCompatActivity() {
                     toast("Another team already has that name.")
                     return@setPositiveButton
                 }
-                val assignedId = if (spinner.selectedItemPosition == 0) {
-                    null
-                } else {
-                    t.matches.getOrNull(spinner.selectedItemPosition - 1)?.id
-                }
                 updateActiveTournament { cur ->
                     cur.copy(
                         teams = cur.teams.map {
-                            if (it.id == team.id) it.copy(teamName = newName, players = newPlayers, assignedMatchId = assignedId)
+                            if (it.id == team.id) it.copy(teamName = newName, players = newPlayers, assignedMatchId = null)
                             else it
                         }
                     )
@@ -599,7 +560,7 @@ class MainActivity : AppCompatActivity() {
                 )
             }
             inner.addView(headerRow)
-            inner.addView(makeMuted("Assigned teams: ${assignedTeams.size}"))
+            inner.addView(makeMuted("Teams: ${t.teams.size}"))
             if (match.roomId.isNotBlank() || match.scheduledTime.isNotBlank()) {
                 inner.addView(makeMuted("Time: ${match.scheduledTime.ifBlank { "TBA" }}  •  Room: ${match.roomId.ifBlank { "TBA" }}"))
             }
@@ -770,15 +731,10 @@ class MainActivity : AppCompatActivity() {
         contentContainer.addView(matchSpinner)
         contentContainer.addView(spacer(10))
 
-        val teamsForMatch = t.teams.filter { it.assignedMatchId == activeMatch.id }
-            .ifEmpty { t.teams }
+        val teamsForMatch = t.teams
         if (teamsForMatch.isEmpty()) {
             contentContainer.addView(makeMuted("No teams yet. Open the Teams tab and paste a registration message."))
             return
-        }
-        if (t.teams.none { it.assignedMatchId == activeMatch.id }) {
-            contentContainer.addView(makeMuted("Showing all tournament teams (none assigned specifically to this match)."))
-            contentContainer.addView(spacer(8))
         }
 
         val existingByTeam = activeMatch.results.associateBy { it.teamId }
