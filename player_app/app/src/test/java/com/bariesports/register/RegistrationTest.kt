@@ -2,23 +2,24 @@ package com.bariesports.register
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RegistrationTest {
 
     @Test
-    fun formatsSquadMessagePreservingUnicode() {
+    fun formatsSquadMessageWithoutUidAndPreservesUnicode() {
         val payload = RegistrationPayload(
             tournamentName = "Weekend Cup #1",
             mode = TournamentMode.SQUAD,
             teamName = "JSR☠Pirates",
             players = listOf(
-                PlayerEntry("M♡i&hiRO", "123456789"),
-                PlayerEntry("GØJØ98", "987654321"),
-                PlayerEntry("Faizu*~king", "555666777"),
-                PlayerEntry("BARI_02™", "111222333"),
-                PlayerEntry("Sub|Name", "444555666", isSubstitute = true),
+                PlayerEntry("M♡i&hiRO"),
+                PlayerEntry("GØJØ98"),
+                PlayerEntry("Faizu*~king"),
+                PlayerEntry("BARI_02™"),
+                PlayerEntry("Sub|Name", isSubstitute = true),
             ),
         )
 
@@ -27,13 +28,31 @@ class RegistrationTest {
         assertTrue(msg.contains("Tournament: Weekend Cup #1"))
         assertTrue(msg.contains("Mode: Squad"))
         assertTrue(msg.contains("Team: JSR☠Pirates"))
-        assertTrue(msg.contains("1. M♡i&hiRO | 123456789"))
-        assertTrue(msg.contains("4. BARI_02™ | 111222333"))
-        assertTrue(msg.contains("5. Sub|Name | 444555666 (Sub)"))
+        assertTrue(msg.contains("1. M♡i&hiRO"))
+        assertTrue(msg.contains("4. BARI_02™"))
+        assertTrue(msg.contains("5. Sub|Name (Sub)"))
+        assertFalse(msg.contains("UID"))
+        assertFalse(msg.contains("| 123"))
 
         val sms = RegistrationPayload.estimateSms(msg)
         assertTrue(sms.isUnicode)
         assertTrue(sms.segments > 1)
+    }
+
+    @Test
+    fun detectsDuplicatePlayerNamesCaseInsensitively() {
+        val players = listOf(
+            PlayerEntry("Alpha"),
+            PlayerEntry("  alpha  "),
+            PlayerEntry("Bravo"),
+        )
+        assertEquals("alpha", RegistrationPayload.findDuplicatePlayerName(players))
+
+        val unique = listOf(
+            PlayerEntry("JSR☠Pirates"),
+            PlayerEntry("BARI_02™"),
+        )
+        assertNull(RegistrationPayload.findDuplicatePlayerName(unique))
     }
 
     @Test

@@ -54,8 +54,6 @@ class MainActivity : AppCompatActivity() {
         val btnRemoveSub: MaterialButton,
         val tilIgn: TextInputLayout,
         val etIgn: TextInputEditText,
-        val tilUid: TextInputLayout,
-        val etUid: TextInputEditText,
         val isSubstitute: Boolean,
     )
 
@@ -129,16 +127,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun rebuildPlayerRows(mode: TournamentMode) {
-        val oldValues = playerRows.map { it.etIgn.text?.toString().orEmpty() to it.etUid.text?.toString().orEmpty() }
+        val oldNames = playerRows.map { it.etIgn.text?.toString().orEmpty() }
         playersContainer.removeAllViews()
         playerRows.clear()
         currentMode = mode
 
         for (i in 0 until mode.requiredPlayers) {
             val row = createPlayerRow(isSubstitute = false)
-            if (i < oldValues.size) {
-                row.etIgn.setText(oldValues[i].first)
-                row.etUid.setText(oldValues[i].second)
+            if (i < oldNames.size) {
+                row.etIgn.setText(oldNames[i])
             }
             playerRows.add(row)
             playersContainer.addView(row.view)
@@ -164,16 +161,10 @@ class MainActivity : AppCompatActivity() {
             btnRemoveSub = view.findViewById(R.id.btnRemoveSub),
             tilIgn = view.findViewById(R.id.tilIgn),
             etIgn = view.findViewById(R.id.etIgn),
-            tilUid = view.findViewById(R.id.tilUid),
-            etUid = view.findViewById(R.id.etUid),
             isSubstitute = isSubstitute,
         )
         row.etIgn.doAfterTextChanged {
             row.tilIgn.error = null
-            invalidatePreview()
-        }
-        row.etUid.doAfterTextChanged {
-            row.tilUid.error = null
             invalidatePreview()
         }
         row.btnRemoveSub.visibility = if (isSubstitute) View.VISIBLE else View.GONE
@@ -195,7 +186,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 row.tvLabel.text = if (index == 0) "Player 1 (IGL)" else "Player ${index + 1}"
             }
-            row.etUid.imeOptions = if (index == playerRows.lastIndex) {
+            row.etIgn.imeOptions = if (index == playerRows.lastIndex) {
                 EditorInfo.IME_ACTION_DONE
             } else {
                 EditorInfo.IME_ACTION_NEXT
@@ -223,30 +214,28 @@ class MainActivity : AppCompatActivity() {
         }
 
         val players = mutableListOf<PlayerEntry>()
-        val seenUids = mutableSetOf<String>()
-        var duplicateUid: String? = null
+        val seenNames = mutableSetOf<String>()
+        var duplicateName: String? = null
 
         for (row in playerRows) {
             val ign = row.etIgn.text?.toString()?.trim().orEmpty()
-            val uid = row.etUid.text?.toString()?.trim().orEmpty()
             if (ign.isEmpty()) {
                 row.tilIgn.error = "Enter in-game name."
                 valid = false
+            } else {
+                val key = RegistrationPayload.normalizeNameKey(ign)
+                if (!seenNames.add(key)) {
+                    row.tilIgn.error = "Duplicate player name."
+                    duplicateName = ign
+                    valid = false
+                }
             }
-            if (uid.length < 5 || uid.length > 15 || !uid.all { it.isDigit() }) {
-                row.tilUid.error = "UID must be 5 to 15 digits."
-                valid = false
-            } else if (!seenUids.add(uid)) {
-                row.tilUid.error = "Duplicate UID."
-                duplicateUid = uid
-                valid = false
-            }
-            players.add(PlayerEntry(inGameName = ign, uid = uid, isSubstitute = row.isSubstitute))
+            players.add(PlayerEntry(inGameName = ign, isSubstitute = row.isSubstitute))
         }
 
         if (!valid) {
-            if (duplicateUid != null) {
-                tvFormError.text = "Duplicate UID found: $duplicateUid. Each player needs a unique UID."
+            if (duplicateName != null) {
+                tvFormError.text = "Duplicate player name found: $duplicateName. Each player in the team needs a unique name."
                 tvFormError.visibility = View.VISIBLE
             }
             return

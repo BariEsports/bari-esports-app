@@ -15,7 +15,6 @@ enum class TournamentMode(
 
 data class PlayerEntry(
     val inGameName: String,
-    val uid: String,
     val isSubstitute: Boolean = false,
 )
 
@@ -32,9 +31,7 @@ data class RegistrationPayload(
     val players: List<PlayerEntry>,
 ) {
     /**
-     * Short, readable, Unicode-safe message format.
-     * The organizer app splits each player line on the *last* `|` so stylish
-     * IGNs containing `|` or special symbols survive completely intact.
+     * Short, readable, Unicode-safe registration message (no UID, no phone number).
      */
     fun toMessage(): String {
         val sb = StringBuilder()
@@ -44,7 +41,7 @@ data class RegistrationPayload(
         sb.appendLine("Team: ${teamName.trim()}")
         players.forEachIndexed { index, player ->
             val subSuffix = if (player.isSubstitute) " (Sub)" else ""
-            sb.appendLine("${index + 1}. ${player.inGameName.trim()} | ${player.uid.trim()}$subSuffix")
+            sb.appendLine("${index + 1}. ${player.inGameName.trim()}$subSuffix")
         }
         return sb.toString().trimEnd()
     }
@@ -53,6 +50,19 @@ data class RegistrationPayload(
         const val HEADER = "BARI ESPORTS REG"
 
         fun normalizePhone(raw: String): String = raw.replace(Regex("[^0-9]"), "")
+
+        fun normalizeNameKey(name: String): String = name.trim().lowercase()
+
+        fun findDuplicatePlayerName(players: List<PlayerEntry>): String? {
+            val seen = mutableSetOf<String>()
+            for (player in players) {
+                val trimmed = player.inGameName.trim()
+                if (trimmed.isEmpty()) continue
+                val key = normalizeNameKey(trimmed)
+                if (!seen.add(key)) return trimmed
+            }
+            return null
+        }
 
         fun buildWhatsAppUrl(phoneDigits: String, message: String): String {
             val clean = normalizePhone(phoneDigits)
