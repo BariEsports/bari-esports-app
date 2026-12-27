@@ -20,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -53,6 +54,42 @@ class MainActivity : AppCompatActivity() {
     private var currentTab: Int = R.id.nav_teams
     private var selectedMatchId: String? = null
     private var suppressSpinnerCallback = false
+
+    private val scanScreenshotsLauncher = registerForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(10)
+    ) { uris: List<Uri> ->
+        if (uris.isEmpty()) return@registerForActivityResult
+        val t = activeTournament() ?: return@registerForActivityResult
+        val activeMatch = t.matches.firstOrNull { it.id == selectedMatchId } ?: t.matches.firstOrNull() ?: return@registerForActivityResult
+        toast("Scanning ${uris.size} screenshot${if (uris.size == 1) "" else "s"} offline...")
+        MlKitScanner.scanScreenshots(
+            context = this,
+            uris = uris,
+            teams = t.teams,
+            onComplete = { rows ->
+                runOnUiThread {
+                    if (rows.isEmpty()) {
+                        MaterialAlertDialogBuilder(this)
+                            .setTitle("No results found")
+                            .setMessage("ML Kit could not read any placement rows from those screenshots. Try clearer, uncropped Free Fire match result screenshots, or enter results manually.")
+                            .setPositiveButton("OK", null)
+                            .show()
+                    } else {
+                        showScanReviewDialog(t, activeMatch, rows)
+                    }
+                }
+            },
+            onError = { msg ->
+                runOnUiThread {
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle("Scan failed")
+                        .setMessage(msg)
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+            },
+        )
+    }
 
     private val exportBackupLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -731,6 +768,15 @@ class MainActivity : AppCompatActivity() {
         contentContainer.addView(matchSpinner)
         contentContainer.addView(spacer(10))
 
+        contentContainer.addView(
+            makeSmallButton("Scan Result Screenshots (Offline ML Kit)") {
+                scanScreenshotsLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            }
+        )
+        contentContainer.addView(spacer(10))
+
         val teamsForMatch = t.teams
         if (teamsForMatch.isEmpty()) {
             contentContainer.addView(makeMuted("No teams yet. Open the Teams tab and paste a registration message."))
@@ -833,6 +879,171 @@ class MainActivity : AppCompatActivity() {
                 toast("Results saved (${entries.size} teams).")
             }
         )
+    }
+
+    // -------------------------------------------------------------------------
+    // OFFLINE ML KIT SCREENSHOT REVIEW (NEVER SAVES GUESSES AUTOMATICALLY)
+    // -------------------------------------------------------------------------
+    private fun showScanReviewDialog(
+        t: Tournament,
+        match: MatchInfo,
+        scannedRows: List<ReviewedScanRow>,
+    ) {
+        val scroll = android.widget.ScrollView(this)
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(36, 20, 36, 12)
+        }
+        scroll.addView(container)
+
+        val matchedCount = scannedRows.count { it.confidence == MatchConfidence.MATCHED }
+        val uncertainCount = scannedRows.count { it.confidence == MatchConfidence.UNCERTAIN }
+        val unmatchedCount = scannedRows.count { it.confidence == MatchConfidence.UNMATCHED }
+        container.addView(
+            makeMuted(
+                "Matched: $matchedCount  •  Uncertain: $uncertainCount  •  Unmatched: $unmatchedCount\n" +
+                    "Check every row below before saving. Unmatched rows are skipped."
+            )
+        )
+        container.addView(spacer(12))
+
+        val teamLabels = listOf("— Skip / Unmatched —") + t.teams.map { it.teamName }
+        data class ReviewRowHolder(
+            val teamSpinner: Spinner,
+            val etPlace: EditText,
+            val etKills: EditText,
+        )
+        val holders = mutableListOf<ReviewRowHolder>()
+
+        for (row in scannedRows) {
+            val strokeHex = when (row.confidence) {
+                MatchConfidence.MATCHED -> "#2E9D57"
+                MatchConfidence.UNCERTAIN -> "#C98A00"
+                MatchConfidence.UNMATCHED -> "#E53935"
+            }
+            val badgeLabel = when (row.confidence) {
+                MatchConfidence.MATCHED -> "MATCHED"
+                MatchConfidence.UNCERTAIN -> "CHECK"
+                MatchConfidence.UNMATCHED -> "UNMATCHED"
+            }
+
+            val card = MaterialCardView(this).apply {
+                setCardBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.surface_dark))
+                radius = 18f
+                strokeWidth = 3
+                strokeColor = Color.parseColor(strokeHex)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { bottomMargin = 18 }
+            }
+            val inner = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(24, 18, 24, 18)
+            }
+
+            val topLine = TextView(this).apply {
+                text = "[$badgeLabel]  OCR: ${row.rawNameText}"
+                setTextColor(Color.parseColor(strokeHex))
+                textSize = 12f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            inner.addView(topLine)
+            if (row.note.isNotBlank()) {
+                inner.addView(makeMuted(row.note))
+            }
+
+            val teamSpinner = Spinner(this).apply {
+                adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, teamLabels)
+                val idx = t.teams.indexOfFirst { it.id == row.matchedTeamId }
+                setSelection(if (idx >= 0) idx + 1 else 0)
+            }
+            inner.addView(teamSpinner)
+
+            val numRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val tilPlace = TextInputLayout(this).apply {
+                hint = "Finishing position"
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val etPlace = TextInputEditText(this).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER
+                setText(row.placement.toString())
+                setTextColor(Color.WHITE)
+            }
+            tilPlace.addView(etPlace)
+
+            val tilKills = TextInputLayout(this).apply {
+                hint = "Kills"
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val etKills = TextInputEditText(this).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER
+                setText(row.kills.toString())
+                setTextColor(Color.WHITE)
+            }
+            tilKills.addView(etKills)
+
+            numRow.addView(tilPlace)
+            numRow.addView(hSpacer(10))
+            numRow.addView(tilKills)
+            inner.addView(numRow)
+
+            card.addView(inner)
+            container.addView(card)
+            holders.add(ReviewRowHolder(teamSpinner, etPlace, etKills))
+        }
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle("Review Scanned Results (${match.displayTitle})")
+            .setView(scroll)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save Verified", null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val entries = mutableListOf<MatchResultEntry>()
+                val seenTeams = mutableSetOf<String>()
+                for (h in holders) {
+                    val sel = h.teamSpinner.selectedItemPosition
+                    if (sel <= 0) continue // Skip unmatched rows
+                    val team = t.teams.getOrNull(sel - 1) ?: continue
+                    val place = h.etPlace.text?.toString()?.trim()?.toIntOrNull()
+                    val kills = h.etKills.text?.toString()?.trim()?.toIntOrNull() ?: 0
+                    if (place == null || place < 1) {
+                        toast("Enter a valid finishing position (1+) for ${team.teamName}.")
+                        return@setOnClickListener
+                    }
+                    if (!seenTeams.add(team.id)) {
+                        toast("Team \"${team.teamName}\" is selected twice in the review list.")
+                        return@setOnClickListener
+                    }
+                    entries.add(MatchResultEntry(teamId = team.id, placement = place, kills = kills))
+                }
+                if (entries.isEmpty()) {
+                    toast("Select at least one team to save.")
+                    return@setOnClickListener
+                }
+                val err = PointsCalculator.validateMatchResults(entries)
+                if (err != null) {
+                    toast(err)
+                    return@setOnClickListener
+                }
+                updateActiveTournament { cur ->
+                    cur.copy(
+                        matches = cur.matches.map {
+                            if (it.id == match.id) it.copy(results = entries) else it
+                        }
+                    )
+                }
+                dialog.dismiss()
+                toast("Saved ${entries.size} verified results.")
+            }
+        }
+        dialog.show()
     }
 
     // -------------------------------------------------------------------------

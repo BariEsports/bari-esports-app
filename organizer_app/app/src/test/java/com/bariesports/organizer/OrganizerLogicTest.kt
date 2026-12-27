@@ -163,4 +163,59 @@ class OrganizerLogicTest {
         val singleAfter = after.removeMatch("m1").removeMatch("m3")
         assertEquals(1, singleAfter.matches.size)
     }
+
+    @Test
+    fun parsesTwoColumnScreenshotMergesOverlapAndMatchesUnicodeNames() {
+        val teams = listOf(
+            TeamRecord(id = "t1", teamName = "FSW", mode = "Duo", players = listOf("FSW YASH", "FWS PRATHAM")),
+            TeamRecord(id = "t2", teamName = "ACE", mode = "Duo", players = listOf("ACE SPYREX", "ACE XENOO")),
+            TeamRecord(id = "t3", teamName = "GØJØ", mode = "Solo", players = listOf("GØJØ98")),
+        )
+
+        // Shot 1: left panel 1 (missing stylized "1" badge) + right panel 16 with clipped "Eliminati"
+        val shot1 = ScreenshotResultParser.parseSingleScreenshot(
+            lines = listOf(
+                OcrLineBox("FSW YASH", 200f, 260f, 360f, 290f),
+                OcrLineBox("12 Eliminations", 370f, 260f, 490f, 290f),
+                OcrLineBox("FWS PRATHAM", 500f, 260f, 650f, 290f),
+                OcrLineBox("4 Eliminations", 660f, 260f, 760f, 290f),
+                OcrLineBox("16", 900f, 520f, 940f, 550f),
+                OcrLineBox("ACE SPYREX 3 Eliminations", 960f, 520f, 1260f, 550f),
+                OcrLineBox("ACE XENOO 2 Eliminati", 1280f, 520f, 1560f, 550f),
+            ),
+            imageWidth = 1600f,
+            imageHeight = 720f,
+        )
+
+        // Shot 2: overlapping placement 1 (different kills to test conflict warning!) + placement 22 with G0J098
+        val shot2 = ScreenshotResultParser.parseSingleScreenshot(
+            lines = listOf(
+                OcrLineBox("1", 140f, 260f, 180f, 290f),
+                OcrLineBox("FSW YASH 12 Eliminations FWS PRATHAM 4 Eliminations", 200f, 260f, 760f, 290f),
+                OcrLineBox("22", 900f, 520f, 940f, 550f),
+                OcrLineBox("G0J098 0 Eliminations", 960f, 520f, 1300f, 550f),
+                OcrLineBox("24", 900f, 600f, 940f, 630f),
+                OcrLineBox("UNKNOWN_XYZ 0 Eliminati", 960f, 600f, 1300f, 630f),
+            ),
+            imageWidth = 1600f,
+            imageHeight = 720f,
+        )
+
+        val merged = ScreenshotResultParser.mergeAndMatch(listOf(shot1, shot2), teams)
+        val p1 = merged.first { it.placement == 1 }
+        assertEquals("t1", p1.matchedTeamId)
+        assertEquals(16, p1.kills)
+
+        val p16 = merged.first { it.placement == 16 }
+        assertEquals("t2", p16.matchedTeamId)
+        assertEquals(5, p16.kills)
+
+        val p22 = merged.first { it.placement == 22 }
+        assertEquals("t3", p22.matchedTeamId)
+
+        // Completely unknown team is never silently guessed
+        val p24 = merged.first { it.placement == 24 }
+        assertEquals(MatchConfidence.UNMATCHED, p24.confidence)
+        assertNull(p24.matchedTeamId)
+    }
 }
