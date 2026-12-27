@@ -145,4 +145,22 @@ class OrganizerLogicTest {
         assertEquals(true, single.isSingleMatch)
         assertEquals("Solo · 1 Match", single.displayLabel)
     }
+
+    @Test
+    fun deletesMatchUnassignsTeamsAndRenumbers() {
+        val m1 = MatchInfo(id = "m1", matchNumber = 1)
+        val m2 = MatchInfo(id = "m2", matchNumber = 2, results = listOf(MatchResultEntry("t1", 1, 5)))
+        val m3 = MatchInfo(id = "m3", matchNumber = 3)
+        val t1 = TeamRecord(id = "t1", teamName = "Alpha", mode = "Squad", players = listOf("A"), assignedMatchId = "m2")
+        val tourney = Tournament(name = "Cup", teams = listOf(t1), matches = listOf(m1, m2, m3))
+
+        val after = tourney.removeMatch("m2")
+        assertEquals(2, after.matches.size)
+        assertEquals(listOf(1, 2), after.matches.map { it.matchNumber })
+        assertNull(after.teams.first().assignedMatchId)
+
+        // Never deletes the last remaining match
+        val singleAfter = after.removeMatch("m1").removeMatch("m3")
+        assertEquals(1, singleAfter.matches.size)
+    }
 }

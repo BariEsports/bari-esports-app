@@ -250,12 +250,8 @@ class MainActivity : AppCompatActivity() {
             row.addView(
                 makeSmallButton("Copy Reply") {
                     val m = matchesById[team.assignedMatchId]
-                    if (m == null) {
-                        toast("Assign this team to a match first.")
-                    } else {
-                        copyText("Bari Esports Reply", m.buildGroupLinkReply(t.name, team.teamName))
-                        toast("Reply with group link copied.")
-                    }
+                    copyText("Bari Esports Reply", t.buildGroupLinkReply(team.teamName, m?.displayTitle))
+                    toast("Reply with group link copied.")
                 }
             )
             row.addView(hSpacer(8))
@@ -553,15 +549,57 @@ class MainActivity : AppCompatActivity() {
         }
         contentContainer.addView(spacer(14))
 
+        // Single WhatsApp group link for the entire tournament
+        val linkCard = makeCard()
+        val linkInner = cardLayout()
+        linkInner.addView(makeSubHeading("WhatsApp Group Link"))
+        linkInner.addView(
+            makeMuted(
+                if (t.whatsappGroupLink.isBlank()) "No group link saved yet." else "Group link saved"
+            )
+        )
+        linkInner.addView(spacer(8))
+        val linkRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        linkRow.addView(makeSmallButton(if (t.whatsappGroupLink.isBlank()) "Add Link" else "Edit Link") { showEditGroupLinkDialog(t) })
+        linkRow.addView(hSpacer(8))
+        linkRow.addView(
+            makeSmallButton("Copy Reply") {
+                copyText("Bari Esports Group Link", t.buildGroupLinkReply())
+                toast("Group link reply copied.")
+            }
+        )
+        linkInner.addView(linkRow)
+        linkCard.addView(linkInner)
+        contentContainer.addView(linkCard)
+
         t.matches.sortedBy { it.matchNumber }.forEach { match ->
             val assignedTeams = t.teams.filter { it.assignedMatchId == match.id }
             val card = makeCard()
             val inner = cardLayout()
-            inner.addView(makeSubHeading(match.displayTitle))
-            inner.addView(makeMuted("Assigned teams: ${assignedTeams.size}"))
-            if (match.whatsappGroupLink.isNotBlank()) {
-                inner.addView(makeBody("Group link saved"))
+
+            val headerRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
             }
+            val titleView = makeSubHeading(match.displayTitle).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            headerRow.addView(titleView)
+            if (t.matches.size > 1) {
+                headerRow.addView(
+                    MaterialButton(this, null, android.R.attr.borderlessButtonStyle).apply {
+                        text = "Delete"
+                        textSize = 12f
+                        minWidth = 0
+                        minimumWidth = 0
+                        setPadding(12, 0, 0, 0)
+                        setTextColor(ContextCompat.getColor(this@MainActivity, R.color.error_text))
+                        setOnClickListener { confirmDeleteMatch(t, match, assignedTeams.size) }
+                    }
+                )
+            }
+            inner.addView(headerRow)
+            inner.addView(makeMuted("Assigned teams: ${assignedTeams.size}"))
             if (match.roomId.isNotBlank() || match.scheduledTime.isNotBlank()) {
                 inner.addView(makeMuted("Time: ${match.scheduledTime.ifBlank { "TBA" }}  •  Room: ${match.roomId.ifBlank { "TBA" }}"))
             }
@@ -571,23 +609,67 @@ class MainActivity : AppCompatActivity() {
             row1.addView(makeSmallButton("Edit Details") { showEditMatchDialog(t, match) })
             row1.addView(hSpacer(8))
             row1.addView(
-                makeSmallButton("Copy Group Reply") {
-                    copyText("Bari Esports Group Link", match.buildGroupLinkReply(t.name))
-                    toast("Group link reply copied.")
-                }
-            )
-            inner.addView(row1)
-            inner.addView(spacer(6))
-            inner.addView(
-                makeSmallButton("Copy Room Message for Group") {
+                makeSmallButton("Copy Room Message") {
                     copyText("Bari Esports Room Details", match.buildRoomDetailsMessage(t.name))
                     toast("Room message copied.")
                 }
             )
+            inner.addView(row1)
 
             card.addView(inner)
             contentContainer.addView(card)
         }
+    }
+
+    private fun confirmDeleteMatch(t: Tournament, match: MatchInfo, assignedCount: Int) {
+        val details = buildString {
+            append("Delete ${match.displayTitle}?")
+            if (assignedCount > 0) {
+                append("\n\n$assignedCount assigned team${if (assignedCount == 1) "" else "s"} will be set to Unassigned.")
+            }
+            if (match.results.isNotEmpty()) {
+                append("\nSaved results for this match will also be removed.")
+            }
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Delete match")
+            .setMessage(details)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ ->
+                val updated = t.removeMatch(match.id)
+                if (selectedMatchId == match.id) {
+                    selectedMatchId = updated.matches.firstOrNull()?.id
+                }
+                updateActiveTournament { it.removeMatch(match.id) }
+                toast("Deleted ${match.displayTitle}.")
+            }
+            .show()
+    }
+
+    private fun showEditGroupLinkDialog(t: Tournament) {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 8)
+        }
+        val etLink = EditText(this).apply {
+            hint = "https://chat.whatsapp.com/..."
+            setText(t.whatsappGroupLink)
+            setTextColor(Color.WHITE)
+        }
+        layout.addView(makeMuted("One WhatsApp group link for this whole event"))
+        layout.addView(etLink)
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("WhatsApp Group Link")
+            .setView(layout)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                updateActiveTournament { cur ->
+                    cur.copy(whatsappGroupLink = etLink.text?.toString()?.trim().orEmpty())
+                }
+                toast("Group link saved.")
+            }
+            .show()
     }
 
     private fun showEditMatchDialog(t: Tournament, match: MatchInfo) {
@@ -598,11 +680,6 @@ class MainActivity : AppCompatActivity() {
         val etLabel = EditText(this).apply {
             hint = "Optional label (e.g. Bermuda / Group A)"
             setText(match.label)
-            setTextColor(Color.WHITE)
-        }
-        val etLink = EditText(this).apply {
-            hint = "WhatsApp group invite link"
-            setText(match.whatsappGroupLink)
             setTextColor(Color.WHITE)
         }
         val etTime = EditText(this).apply {
@@ -624,9 +701,6 @@ class MainActivity : AppCompatActivity() {
         layout.addView(makeMuted("Label"))
         layout.addView(etLabel)
         layout.addView(spacer(8))
-        layout.addView(makeMuted("WhatsApp group link"))
-        layout.addView(etLink)
-        layout.addView(spacer(8))
         layout.addView(makeMuted("Scheduled time"))
         layout.addView(etTime)
         layout.addView(spacer(8))
@@ -647,7 +721,6 @@ class MainActivity : AppCompatActivity() {
                             if (it.id == match.id) {
                                 it.copy(
                                     label = etLabel.text?.toString()?.trim().orEmpty(),
-                                    whatsappGroupLink = etLink.text?.toString()?.trim().orEmpty(),
                                     scheduledTime = etTime.text?.toString()?.trim().orEmpty(),
                                     roomId = etRoomId.text?.toString()?.trim().orEmpty(),
                                     roomPassword = etRoomPass.text?.toString()?.trim().orEmpty(),

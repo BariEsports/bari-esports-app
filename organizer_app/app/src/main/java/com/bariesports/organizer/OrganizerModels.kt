@@ -188,10 +188,26 @@ data class Tournament(
     val name: String,
     val mode: String = "Squad",
     val isSingleMatch: Boolean = false,
+    val whatsappGroupLink: String = "",
     val pointsRules: PointsRules = PointsRules(),
     val teams: List<TeamRecord> = emptyList(),
     val matches: List<MatchInfo> = listOf(MatchInfo(matchNumber = 1)),
 ) {
+    /** Ready reply containing the single tournament WhatsApp group invite link. */
+    fun buildGroupLinkReply(teamName: String? = null, matchLabel: String? = null): String {
+        val context = if (matchLabel.isNullOrBlank()) name else "$name ($matchLabel)"
+        val greeting = if (teamName.isNullOrBlank()) {
+            "Your registration for $context is confirmed!"
+        } else {
+            "Registration confirmed for $teamName in $context!"
+        }
+        val linkLine = if (whatsappGroupLink.isBlank()) {
+            "(Group link not set yet)"
+        } else {
+            whatsappGroupLink.trim()
+        }
+        return "$greeting\nJoin the WhatsApp group:\n$linkLine"
+    }
     /** Avoids repeating the mode (e.g. "Solo (Solo)" or "Sunday 8 PM Solo (Solo)"). */
     val displayLabel: String
         get() {
@@ -203,11 +219,29 @@ data class Tournament(
             return if (isSingleMatch) "$base · 1 Match" else "$base · ${matches.size} Matches"
         }
 
+    /** Removes a match, unassigns any teams linked to it, and renumbers the rest 1..N. */
+    fun removeMatch(matchId: String): Tournament {
+        if (matches.size <= 1) return this
+        val remaining = matches
+            .filterNot { it.id == matchId }
+            .sortedBy { it.matchNumber }
+            .mapIndexed { idx, m -> m.copy(matchNumber = idx + 1) }
+        val updatedTeams = teams.map { team ->
+            if (team.assignedMatchId == matchId) team.copy(assignedMatchId = null) else team
+        }
+        return copy(
+            matches = remaining,
+            teams = updatedTeams,
+            isSingleMatch = remaining.size == 1 && isSingleMatch,
+        )
+    }
+
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
         put("name", name)
         put("mode", mode)
         put("isSingleMatch", isSingleMatch)
+        put("whatsappGroupLink", whatsappGroupLink)
         put("pointsRules", pointsRules.toJson())
         val tArr = JSONArray()
         teams.forEach { tArr.put(it.toJson()) }
@@ -231,11 +265,13 @@ data class Tournament(
                     mArr.optJSONObject(i)?.let { add(MatchInfo.fromJson(it)) }
                 }
             }
+            val fallbackLink = matches.firstOrNull { it.whatsappGroupLink.isNotBlank() }?.whatsappGroupLink.orEmpty()
             return Tournament(
                 id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
                 name = obj.optString("name", "Tournament"),
                 mode = obj.optString("mode", "Squad"),
                 isSingleMatch = obj.optBoolean("isSingleMatch", false),
+                whatsappGroupLink = obj.optString("whatsappGroupLink", fallbackLink),
                 pointsRules = PointsRules.fromJson(obj.optJSONObject("pointsRules")),
                 teams = teams,
                 matches = if (matches.isEmpty()) listOf(MatchInfo(matchNumber = 1)) else matches,
