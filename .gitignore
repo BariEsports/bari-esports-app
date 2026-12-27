@@ -1,3 +1,6 @@
+# Organizer app is private/offline and must NEVER be pushed to the public repo
+organizer_app/
+
 # Secrets, phone number & local environment (never commit)
 .env
 .env.*
