@@ -942,8 +942,13 @@ class MainActivity : AppCompatActivity() {
                 setPadding(24, 18, 24, 18)
             }
 
+            val pct = (row.matchScore * 100).toInt().coerceIn(0, 100)
             val topLine = TextView(this).apply {
-                text = "[$badgeLabel]  OCR: ${row.rawNameText}"
+                text = if (row.confidence == MatchConfidence.UNMATCHED) {
+                    "[$badgeLabel]  OCR: ${row.rawNameText}"
+                } else {
+                    "[$badgeLabel $pct%]  OCR: ${row.rawNameText}"
+                }
                 setTextColor(Color.parseColor(strokeHex))
                 textSize = 12f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)

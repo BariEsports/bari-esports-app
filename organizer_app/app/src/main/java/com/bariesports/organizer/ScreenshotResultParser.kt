@@ -191,12 +191,14 @@ object ScreenshotResultParser {
             if (ambiguous) notes.add("Similar score for multiple teams")
 
             val confidence = when {
-                teamId == null || score < 0.45 -> MatchConfidence.UNMATCHED
-                hasKillConflict || ambiguous || best.placementInferred || score < 0.72 -> MatchConfidence.UNCERTAIN
+                teamId == null || score < 0.35 -> MatchConfidence.UNMATCHED
+                hasKillConflict || ambiguous || best.placementInferred || score < 0.78 -> MatchConfidence.UNCERTAIN
                 else -> MatchConfidence.MATCHED
             }
 
-            // Never pre-select a completely unmatched guess
+            // Pre-select best suggestion for MATCHED and CHECK so the organizer only
+            // has to cross-check instead of re-picking every slightly different name.
+            // Never auto-saves: user must tap "Save Verified".
             val safeTeamId = if (confidence == MatchConfidence.UNMATCHED) null else teamId
 
             ReviewedScanRow(
@@ -219,19 +221,16 @@ object ScreenshotResultParser {
         val ocrNorm = normalizeForMatch(rawOcrText)
         if (ocrNorm.isEmpty()) return Triple(null, 0.0, false)
 
+        // Also keep individual alphanumeric tokens (helps when Korean/symbols split names)
+        val ocrTokens = rawOcrText
+            .split(Regex("[^A-Za-z0-9@\\$!|]+"))
+            .map { normalizeForMatch(it) }
+            .filter { it.length >= 2 }
+
         val scored = teams.map { team ->
-            val teamNorm = normalizeForMatch(team.teamName)
-            var bestScore = similarity(ocrNorm, teamNorm)
-            if (teamNorm.length >= 3 && ocrNorm.contains(teamNorm)) {
-                bestScore = max(bestScore, 0.90)
-            }
+            var bestScore = scoreCandidateAgainstOcr(team.teamName, ocrNorm, ocrTokens)
             for (player in team.players) {
-                val pNorm = normalizeForMatch(player)
-                if (pNorm.isEmpty()) continue
-                var s = similarity(ocrNorm, pNorm)
-                if (pNorm.length >= 3 && ocrNorm.contains(pNorm)) {
-                    s = max(s, 0.90)
-                }
+                val s = scoreCandidateAgainstOcr(player, ocrNorm, ocrTokens)
                 if (s > bestScore) bestScore = s
             }
             team.id to bestScore
@@ -239,22 +238,75 @@ object ScreenshotResultParser {
 
         val top = scored.first()
         val second = scored.getOrNull(1)
-        val ambiguous = second != null && top.second >= 0.45 && (top.second - second.second) < 0.08
+        val ambiguous = second != null && top.second >= 0.35 && (top.second - second.second) < 0.08
         return Triple(top.first, top.second, ambiguous)
     }
 
-    /** Normalizes stylish Unicode fonts, leetspeak, and symbols for resilient matching. */
+    /**
+     * Scores a plain registered name (e.g. "void") against a noisy/stylish OCR line
+     * (e.g. "배드VOID", "xxv0ld fwspratham", "JSR-†Pirates").
+     */
+    internal fun scoreCandidateAgainstOcr(
+        registeredName: String,
+        ocrNorm: String,
+        ocrTokens: List<String>,
+    ): Double {
+        val target = normalizeForMatch(registeredName)
+        if (target.isEmpty() || ocrNorm.isEmpty()) return 0.0
+
+        // 1. Exact full match
+        if (ocrNorm == target) return 1.0
+
+        // 2. Exact substring match (e.g. "void" inside "배드void" or "jsrpirates")
+        if (target.length >= 3 && ocrNorm.contains(target)) return 0.94
+        if (ocrNorm.length >= 3 && target.contains(ocrNorm)) return 0.88
+
+        // 3. Whole-string similarity
+        var best = similarity(ocrNorm, target)
+
+        // 4. Token-level similarity (handles multi-player rows & clan tags)
+        for (tok in ocrTokens) {
+            if (tok == target) return 0.98
+            val s = similarity(tok, target)
+            if (s > best) best = s
+        }
+
+        // 5. Sliding-window fuzzy substring match (handles "v0ld" / "vo1d" buried inside noisy OCR)
+        if (target.length >= 3 && ocrNorm.length > target.length) {
+            val minWin = max(2, target.length - 1)
+            val maxWin = min(ocrNorm.length, target.length + 1)
+            for (winLen in minWin..maxWin) {
+                for (start in 0..(ocrNorm.length - winLen)) {
+                    val sub = ocrNorm.substring(start, start + winLen)
+                    val s = similarity(sub, target)
+                    // Slightly discount sliding-window fuzzy hits so exact matches always win
+                    val weighted = if (s >= 1.0) 0.94 else s * 0.92
+                    if (weighted > best) best = weighted
+                }
+            }
+        }
+
+        return best.coerceIn(0.0, 1.0)
+    }
+
+    /** Normalizes stylish Unicode fonts, leetspeak, and common OCR lookalikes. */
     fun normalizeForMatch(input: String): String {
+        val pre = input.lowercase()
+            .replace("rn", "m")
+            .replace("vv", "w")
+            .replace("cl", "d")
         val sb = StringBuilder()
-        for (ch in input.lowercase()) {
+        for (ch in pre) {
             val mapped = when (ch) {
                 'ø', '0', '°', '¤', '○', 'ⓞ' -> 'o'
-                '1', '!', '¡', 'ⓘ', 'ι', 'ı' -> 'i'
-                '3', 'ⓔ', '€' -> 'e'
+                '1', '!', '¡', 'ⓘ', 'ι', 'ı', 'l', '|' -> 'i'
+                '3', 'ⓔ', '€', '£' -> 'e'
                 '4', '@', 'ⓐ' -> 'a'
                 '5', '$', 'ⓢ', '§' -> 's'
                 '7', 'ⓣ' -> 't'
-                '8', 'ⓑ' -> 'b'
+                '8', 'ⓑ', 'ß' -> 'b'
+                '¢' -> 'c'
+                '×' -> 'x'
                 else -> ch
             }
             if (mapped in 'a'..'z' || mapped in '0'..'9') {

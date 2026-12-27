@@ -218,4 +218,38 @@ class OrganizerLogicTest {
         assertEquals(MatchConfidence.UNMATCHED, p24.confidence)
         assertNull(p24.matchedTeamId)
     }
+
+    @Test
+    fun matchesPlainRegisteredNameInsideKoreanAndNoisyOcr() {
+        val teams = listOf(
+            TeamRecord(id = "t_void", teamName = "void", mode = "Solo", players = listOf("void")),
+            TeamRecord(id = "t_pirates", teamName = "Pirates", mode = "Squad", players = listOf("pirates")),
+        )
+
+        val rows = ScreenshotResultParser.mergeAndMatch(
+            screenshotBatches = listOf(
+                listOf(
+                    // Two Korean characters followed by VOID (user's exact example!)
+                    ScannedRow(placement = 1, kills = 7, rawNameText = "배드VOID"),
+                    // Noisy leetspeak + teammate text in same row
+                    ScannedRow(placement = 2, kills = 4, rawNameText = "xxv01d fwspratham"),
+                    // Clan tag + decorative symbols
+                    ScannedRow(placement = 3, kills = 2, rawNameText = "JSR-†Pirates"),
+                )
+            ),
+            teams = teams,
+        )
+
+        val r1 = rows.first { it.placement == 1 }
+        assertEquals("t_void", r1.matchedTeamId)
+        assertEquals(MatchConfidence.MATCHED, r1.confidence)
+
+        val r2 = rows.first { it.placement == 2 }
+        assertEquals("t_void", r2.matchedTeamId)
+        assertTrue(r2.confidence != MatchConfidence.UNMATCHED)
+
+        val r3 = rows.first { it.placement == 3 }
+        assertEquals("t_pirates", r3.matchedTeamId)
+        assertEquals(MatchConfidence.MATCHED, r3.confidence)
+    }
 }
