@@ -251,21 +251,13 @@
       <a
         id="downloadBtn"
         class="download-btn"
-        href="https://github.com/BariEsports/bari-esports-app/releases"
+        href="https://bari-esports.vercel.app"
         rel="noopener"
       >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M12 16l-5-5h3V4h4v7h3l-5 5zm-7 2h14v2H5v-2z"/>
         </svg>
         <span id="downloadLabel">Download Android APK</span>
-      </a>
-      <br />
-      <a
-        class="secondary-link"
-        href="https://github.com/BariEsports/bari-esports-app/releases"
-        rel="noopener"
-      >
-        View all releases on GitHub
       </a>
     </section>
 
@@ -350,9 +342,9 @@
             return;
           }
         }
-        document.getElementById("versionText").textContent = "See GitHub Releases";
+        document.getElementById("versionText").textContent = "Temporarily unavailable";
       } catch (_) {
-        document.getElementById("versionText").textContent = "Latest on GitHub Releases";
+        document.getElementById("versionText").textContent = "Check back shortly";
       }
     })();
   </script>
