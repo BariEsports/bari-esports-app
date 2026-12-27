@@ -67,4 +67,18 @@ class RegistrationTest {
         val url = RegistrationPayload.buildWhatsAppUrl("+91 99999-88888", "Hello Team A & B")
         assertEquals("https://wa.me/919999988888?text=Hello%20Team%20A%20%26%20B", url)
     }
+
+    @Test
+    fun soloModeUsesGameNameAsTeamName() {
+        val payload = RegistrationPayload(
+            tournamentName = "Solo Clash",
+            mode = TournamentMode.SOLO,
+            teamName = "BARI_02™",
+            players = listOf(PlayerEntry("BARI_02™")),
+        )
+        val msg = payload.toMessage()
+        assertTrue(msg.contains("Mode: Solo"))
+        assertTrue(msg.contains("Team: BARI_02™"))
+        assertTrue(msg.contains("1. BARI_02™"))
+    }
 }

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg_dark"
@@ -32,7 +33,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Tournament Registration"
+                android:text="Register Team"
                 android:textColor="@color/text_primary"
                 android:textSize="22sp"
                 android:textStyle="bold" />
@@ -49,10 +50,10 @@
                 android:id="@+id/tvMissingPhoneWarning"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="12dp"
                 android:background="@color/warning_bg"
                 android:padding="12dp"
-                android:text="Organizer phone number is not configured in this build. Rebuild with -PREG_PHONE=&lt;country_code_and_number&gt;."
+                android:text="Setup error: the organizer phone number is missing in this build."
                 android:textColor="#FFD580"
                 android:textSize="13sp"
                 android:visibility="gone" />
@@ -79,7 +80,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:text="Mode *"
+                android:text="Mode"
                 android:textColor="@color/text_primary"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -139,7 +140,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
+                android:layout_marginTop="16dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -150,14 +151,16 @@
                     android:layout_weight="1"
                     android:text="Players (4)"
                     android:textColor="@color/text_primary"
-                    android:textSize="16sp"
+                    android:textSize="15sp"
                     android:textStyle="bold" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnAddSub"
                     style="@style/Widget.Material3.Button.TextButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_height="36dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
                     android:text="+ Add sub" />
             </LinearLayout>
 
@@ -172,7 +175,7 @@
                 android:id="@+id/tvFormError"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="8dp"
                 android:background="@color/error_bg"
                 android:padding="12dp"
                 android:textColor="@color/error_text"
@@ -183,19 +186,19 @@
                 android:id="@+id/btnPrepare"
                 android:layout_width="match_parent"
                 android:layout_height="52dp"
-                android:layout_marginTop="10dp"
-                android:text="Prepare Registration Message"
+                android:layout_marginTop="12dp"
+                android:text="Continue"
                 android:textSize="15sp" />
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardPreview"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
+                android:layout_marginTop="20dp"
                 android:visibility="gone"
                 app:cardBackgroundColor="@color/surface_elevated"
                 app:cardCornerRadius="14dp"
-                app:strokeColor="#3A4254"
+                app:strokeColor="#3A282B"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
@@ -248,14 +251,6 @@
                         android:textSize="14sp"
                         android:textStyle="bold" />
 
-                    <TextView
-                        android:id="@+id/tvSmsInfo"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="12sp" />
-
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSendWhatsApp"
                         android:layout_width="match_parent"
@@ -270,8 +265,8 @@
                         android:id="@+id/btnSendSms"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="match_parent"
-                        android:layout_height="50dp"
-                        android:layout_marginTop="10dp"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="8dp"
                         android:text="Send by SMS"
                         android:textSize="15sp" />
 
@@ -291,7 +286,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
                 android:layout_marginTop="24dp"
-                android:background="#262C38" />
+                android:background="#2E2024" />
 
             <TextView
                 android:layout_width="match_parent"

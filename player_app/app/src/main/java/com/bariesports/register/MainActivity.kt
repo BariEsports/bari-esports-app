@@ -15,6 +15,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
@@ -25,6 +28,7 @@ import com.google.android.material.textfield.TextInputLayout
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var rootLayout: LinearLayout
     private lateinit var scrollView: ScrollView
     private lateinit var tilTournament: TextInputLayout
     private lateinit var etTournament: TextInputEditText
@@ -38,7 +42,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnPrepare: MaterialButton
     private lateinit var cardPreview: MaterialCardView
     private lateinit var tvMessagePreview: TextView
-    private lateinit var tvSmsInfo: TextView
     private lateinit var btnCopyPreview: MaterialButton
     private lateinit var btnSendWhatsApp: MaterialButton
     private lateinit var btnSendSms: MaterialButton
@@ -59,7 +62,16 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
+
+        rootLayout = findViewById(R.id.rootLayout)
+        ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            insets
+        }
 
         scrollView = findViewById(R.id.scrollView)
         tilTournament = findViewById(R.id.tilTournament)
@@ -74,7 +86,6 @@ class MainActivity : AppCompatActivity() {
         btnPrepare = findViewById(R.id.btnPrepare)
         cardPreview = findViewById(R.id.cardPreview)
         tvMessagePreview = findViewById(R.id.tvMessagePreview)
-        tvSmsInfo = findViewById(R.id.tvSmsInfo)
         btnCopyPreview = findViewById(R.id.btnCopyPreview)
         btnSendWhatsApp = findViewById(R.id.btnSendWhatsApp)
         btnSendSms = findViewById(R.id.btnSendSms)
@@ -113,7 +124,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         btnSendWhatsApp.setOnClickListener { sendOnWhatsApp() }
-        btnSendSms.setOnClickListener { sendBySms() }
+        btnSendSms.setOnClickListener { confirmAndSendBySms() }
 
         rebuildPlayerRows(TournamentMode.SQUAD)
     }
@@ -131,6 +142,10 @@ class MainActivity : AppCompatActivity() {
         playersContainer.removeAllViews()
         playerRows.clear()
         currentMode = mode
+
+        // Hide Team name in Solo — the player's game name is used as the team name
+        tilTeamName.visibility = if (mode == TournamentMode.SOLO) View.GONE else View.VISIBLE
+        tilTeamName.error = null
 
         for (i in 0 until mode.requiredPlayers) {
             val row = createPlayerRow(isSubstitute = false)
@@ -184,7 +199,11 @@ class MainActivity : AppCompatActivity() {
                 subCount++
                 row.tvLabel.text = "Substitute $subCount"
             } else {
-                row.tvLabel.text = if (index == 0) "Player 1 (IGL)" else "Player ${index + 1}"
+                row.tvLabel.text = when {
+                    currentMode == TournamentMode.SOLO -> "Player"
+                    index == 0 -> "Player 1 (Captain)"
+                    else -> "Player ${index + 1}"
+                }
             }
             row.etIgn.imeOptions = if (index == playerRows.lastIndex) {
                 EditorInfo.IME_ACTION_DONE
@@ -192,7 +211,11 @@ class MainActivity : AppCompatActivity() {
                 EditorInfo.IME_ACTION_NEXT
             }
         }
-        tvPlayersHeader.text = "Players (${playerRows.size})"
+        tvPlayersHeader.text = if (currentMode == TournamentMode.SOLO) {
+            "Player"
+        } else {
+            "Players (${playerRows.size})"
+        }
         btnAddSub.visibility = if (playerRows.size < currentMode.maxPlayers) View.VISIBLE else View.GONE
     }
 
@@ -203,13 +226,7 @@ class MainActivity : AppCompatActivity() {
         var valid = true
         val tournamentName = etTournament.text?.toString()?.trim().orEmpty()
         if (tournamentName.length < 2) {
-            tilTournament.error = "Enter the tournament name."
-            valid = false
-        }
-
-        val teamName = etTeamName.text?.toString()?.trim().orEmpty()
-        if (teamName.length < 2) {
-            tilTeamName.error = "Enter your team name."
+            tilTournament.error = "Please enter the tournament name."
             valid = false
         }
 
@@ -220,12 +237,12 @@ class MainActivity : AppCompatActivity() {
         for (row in playerRows) {
             val ign = row.etIgn.text?.toString()?.trim().orEmpty()
             if (ign.isEmpty()) {
-                row.tilIgn.error = "Enter in-game name."
+                row.tilIgn.error = "Please enter the game name."
                 valid = false
             } else {
                 val key = RegistrationPayload.normalizeNameKey(ign)
                 if (!seenNames.add(key)) {
-                    row.tilIgn.error = "Duplicate player name."
+                    row.tilIgn.error = "Duplicate name in this team."
                     duplicateName = ign
                     valid = false
                 }
@@ -233,9 +250,20 @@ class MainActivity : AppCompatActivity() {
             players.add(PlayerEntry(inGameName = ign, isSubstitute = row.isSubstitute))
         }
 
+        val teamName = if (currentMode == TournamentMode.SOLO) {
+            players.firstOrNull()?.inGameName.orEmpty()
+        } else {
+            val entered = etTeamName.text?.toString()?.trim().orEmpty()
+            if (entered.length < 2) {
+                tilTeamName.error = "Please enter your team name."
+                valid = false
+            }
+            entered
+        }
+
         if (!valid) {
             if (duplicateName != null) {
-                tvFormError.text = "Duplicate player name found: $duplicateName. Each player in the team needs a unique name."
+                tvFormError.text = "Each player needs a different game name. Duplicate: $duplicateName"
                 tvFormError.visibility = View.VISIBLE
             }
             return
@@ -248,18 +276,13 @@ class MainActivity : AppCompatActivity() {
             players = players,
         )
         val message = payload.toMessage()
-        val estimate = RegistrationPayload.estimateSms(message)
 
         preparedMessage = message
         tvMessagePreview.text = message
-        val partLabel = if (estimate.segments == 1) "part" else "parts"
-        val unicodeNote = if (estimate.isUnicode) " (special characters use more SMS parts)" else ""
-        tvSmsInfo.text = "${estimate.chars} chars · ~${estimate.segments} SMS $partLabel$unicodeNote. " +
-            "Your message may be split into several SMS and your carrier may charge."
         cardPreview.visibility = View.VISIBLE
 
         scrollView.post {
-            scrollView.smoothScrollTo(0, cardPreview.bottom)
+            scrollView.smoothScrollTo(0, cardPreview.top)
         }
     }
 
@@ -277,22 +300,35 @@ class MainActivity : AppCompatActivity() {
             startActivity(intent)
         } catch (_: Exception) {
             MaterialAlertDialogBuilder(this)
-                .setTitle("Could not open WhatsApp")
-                .setMessage(
-                    "WhatsApp does not appear to be installed or could not be opened. " +
-                        "You can send your registration by SMS or copy the message instead."
-                )
-                .setNegativeButton("Copy message") { _, _ ->
+                .setTitle("WhatsApp didn't open")
+                .setMessage("WhatsApp may not be installed. Send by SMS or copy the message instead.")
+                .setNegativeButton("Copy") { _, _ ->
                     copyToClipboard(message)
                     Toast.makeText(this, "Message copied.", Toast.LENGTH_SHORT).show()
                 }
-                .setPositiveButton("Send by SMS") { _, _ -> sendBySms() }
+                .setPositiveButton("Send by SMS") { _, _ -> confirmAndSendBySms() }
                 .show()
         }
     }
 
-    private fun sendBySms() {
+    private fun confirmAndSendBySms() {
         val message = preparedMessage ?: return
+        val estimate = RegistrationPayload.estimateSms(message)
+        val partLabel = if (estimate.segments == 1) "part" else "parts"
+        val unicodeNote = if (estimate.isUnicode) " Special symbols use more SMS parts." else ""
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("SMS cost note")
+            .setMessage(
+                "This message is ${estimate.chars} characters (~${estimate.segments} SMS $partLabel).$unicodeNote\n\n" +
+                    "It may be split into several SMS and your carrier may charge."
+            )
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Open SMS app") { _, _ -> launchSmsApp(message) }
+            .show()
+    }
+
+    private fun launchSmsApp(message: String) {
         val phone = RegistrationPayload.normalizePhone(BuildConfig.REG_PHONE)
         if (phone.length < 10) {
             showMissingPhoneDialog()
@@ -316,11 +352,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun showSmsFallbackDialog(phoneDigits: String, message: String) {
         MaterialAlertDialogBuilder(this)
-            .setTitle("Could not open SMS app")
-            .setMessage(
-                "No messaging app could be opened on this phone.\n\n" +
-                    "Copy the message and send it manually to:\n+$phoneDigits"
-            )
+            .setTitle("No SMS app found")
+            .setMessage("Copy the message and send it to:\n+$phoneDigits")
             .setNegativeButton("Close", null)
             .setPositiveButton("Copy message") { _, _ ->
                 copyToClipboard(message)
@@ -331,11 +364,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun showMissingPhoneDialog() {
         MaterialAlertDialogBuilder(this)
-            .setTitle("Build configuration missing")
-            .setMessage(
-                "This build does not have the organizer phone number set. " +
-                    "Rebuild with -PREG_PHONE=<country_code_and_number>."
-            )
+            .setTitle("Setup error")
+            .setMessage("The organizer phone number is missing in this build.")
             .setPositiveButton("OK", null)
             .show()
     }
