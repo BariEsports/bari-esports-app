@@ -359,7 +359,11 @@ class MainActivity : AppCompatActivity() {
 
         fun refreshForTarget(dialog: androidx.appcompat.app.AlertDialog?) {
             val target = selectedTarget()
-            val matchLabels = listOf("Unassigned") + target.matches.map { it.displayTitle }
+            val matchLabels = if (target.isSingleMatch) {
+                target.matches.map { it.displayTitle }
+            } else {
+                listOf("Unassigned") + target.matches.map { it.displayTitle }
+            }
             matchSpinner.adapter = ArrayAdapter(
                 this@MainActivity,
                 android.R.layout.simple_spinner_dropdown_item,
@@ -407,7 +411,9 @@ class MainActivity : AppCompatActivity() {
                     toast("Duplicate team or player name in this tournament.")
                     return@setPositiveButton
                 }
-                val assignedId = if (matchSpinner.selectedItemPosition == 0) {
+                val assignedId = if (target.isSingleMatch) {
+                    target.matches.getOrNull(matchSpinner.selectedItemPosition)?.id
+                } else if (matchSpinner.selectedItemPosition == 0) {
                     null
                 } else {
                     target.matches.getOrNull(matchSpinner.selectedItemPosition - 1)?.id
@@ -516,15 +522,20 @@ class MainActivity : AppCompatActivity() {
     // TAB 2: MATCHES (GROUP LINK + ROOM ID/PASSWORD/TIME)
     // -------------------------------------------------------------------------
     private fun renderMatchesTab(t: Tournament) {
-        contentContainer.addView(makeHeading("Matches (${t.matches.size})"))
-        contentContainer.addView(
-            makeButton("+ Add Match", primary = true) {
-                val nextNum = (t.matches.maxOfOrNull { it.matchNumber } ?: 0) + 1
-                val newMatch = MatchInfo(matchNumber = nextNum)
-                selectedMatchId = newMatch.id
-                updateActiveTournament { cur -> cur.copy(matches = cur.matches + newMatch) }
-            }
-        )
+        val targetLabel = if (t.isSingleMatch) "Single Match" else "Matches (${t.matches.size})"
+        contentContainer.addView(makeHeading(targetLabel))
+        if (!t.isSingleMatch) {
+            contentContainer.addView(
+                makeButton("+ Add Match", primary = true) {
+                    val nextNum = (t.matches.maxOfOrNull { it.matchNumber } ?: 0) + 1
+                    val newMatch = MatchInfo(matchNumber = nextNum)
+                    selectedMatchId = newMatch.id
+                    updateActiveTournament { cur -> cur.copy(matches = cur.matches + newMatch) }
+                }
+            )
+        } else {
+            contentContainer.addView(makeMuted("This event is set to a single match."))
+        }
         contentContainer.addView(spacer(14))
 
         t.matches.sortedBy { it.matchNumber }.forEach { match ->
@@ -859,37 +870,117 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 24, 48, 8)
         }
-        val etName = EditText(this).apply {
-            hint = "Tournament name"
+
+        val tilName = TextInputLayout(this).apply {
+            hint = "Event name *"
+        }
+        val etName = TextInputEditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
             setTextColor(Color.WHITE)
         }
+        tilName.addView(etName)
+
+        layout.addView(tilName)
+        layout.addView(spacer(10))
+        layout.addView(makeMuted("Mode"))
         val modeSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("Squad", "Duo", "Solo"))
         }
-        layout.addView(etName)
-        layout.addView(spacer(8))
         layout.addView(modeSpinner)
+        layout.addView(spacer(12))
 
-        MaterialAlertDialogBuilder(this)
-            .setTitle("New Tournament")
+        layout.addView(makeMuted("Event type"))
+        val typeToggle = com.google.android.material.button.MaterialButtonToggleGroup(this).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+        }
+        val btnTournament = com.google.android.material.button.MaterialButton(
+            this,
+            null,
+            com.google.android.material.R.attr.materialButtonOutlinedStyle,
+        ).apply {
+            id = View.generateViewId()
+            text = "Tournament"
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val btnSingleMatch = com.google.android.material.button.MaterialButton(
+            this,
+            null,
+            com.google.android.material.R.attr.materialButtonOutlinedStyle,
+        ).apply {
+            id = View.generateViewId()
+            text = "Single match"
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        typeToggle.addView(btnTournament)
+        typeToggle.addView(btnSingleMatch)
+        typeToggle.check(btnTournament.id)
+        layout.addView(typeToggle)
+
+        val tilMatchCount = TextInputLayout(this).apply {
+            hint = "Number of matches (2–20)"
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = 20 }
+        }
+        val etMatchCount = TextInputEditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText("3")
+            setTextColor(Color.WHITE)
+        }
+        tilMatchCount.addView(etMatchCount)
+        layout.addView(tilMatchCount)
+
+        typeToggle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            val isSingle = checkedId == btnSingleMatch.id
+            tilMatchCount.visibility = if (isSingle) View.GONE else View.VISIBLE
+            tilMatchCount.error = null
+        }
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle("New Event")
             .setView(layout)
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Create") { _, _ ->
+            .setPositiveButton("Create", null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val name = etName.text?.toString()?.trim().orEmpty()
                 if (name.length < 2) {
-                    toast("Enter a tournament name.")
-                    return@setPositiveButton
+                    tilName.error = "Please enter an event name."
+                    return@setOnClickListener
+                }
+                val isSingle = typeToggle.checkedButtonId == btnSingleMatch.id
+                val matchCount = if (isSingle) {
+                    1
+                } else {
+                    val parsedCount = etMatchCount.text?.toString()?.trim()?.toIntOrNull()
+                    if (parsedCount == null || parsedCount < 2 || parsedCount > 20) {
+                        tilMatchCount.error = "Enter a number from 2 to 20."
+                        return@setOnClickListener
+                    }
+                    parsedCount
                 }
                 val mode = modeSpinner.selectedItem.toString()
-                val t = Tournament(name = name, mode = mode)
+                val t = Tournament.createWithMatchCount(
+                    name = name,
+                    mode = mode,
+                    isSingleMatch = isSingle,
+                    matchCount = matchCount,
+                )
                 store = store.copy(
                     tournaments = store.tournaments + t,
                     activeTournamentId = t.id,
                 )
                 selectedMatchId = t.matches.firstOrNull()?.id
                 saveAndRefresh()
+                dialog.dismiss()
             }
-            .show()
+        }
+        dialog.show()
     }
 
     private fun showEditPointsDialog() {

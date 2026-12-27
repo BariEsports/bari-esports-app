@@ -118,7 +118,30 @@ class OrganizerLogicTest {
 
     @Test
     fun avoidsDuplicateSoloLabel() {
-        assertEquals("Solo", Tournament(name = "Solo", mode = "Solo").displayLabel)
-        assertEquals("Weekend Cup (Squad)", Tournament(name = "Weekend Cup", mode = "Squad").displayLabel)
+        assertEquals("Solo", Tournament(name = "Solo", mode = "Solo").displayLabel.substringBefore(" · "))
+        assertEquals("Weekend Cup (Squad)", Tournament(name = "Weekend Cup", mode = "Squad").displayLabel.substringBefore(" · "))
+    }
+
+    @Test
+    fun createsTournamentOrSingleMatchWithRequestedMatchCount() {
+        val tourney = Tournament.createWithMatchCount(
+            name = "Weekend Cup",
+            mode = "Squad",
+            isSingleMatch = false,
+            matchCount = 4,
+        )
+        assertEquals(4, tourney.matches.size)
+        assertEquals(false, tourney.isSingleMatch)
+        assertEquals("Weekend Cup (Squad) · 4 Matches", tourney.displayLabel)
+
+        val single = Tournament.createWithMatchCount(
+            name = "Solo",
+            mode = "Solo",
+            isSingleMatch = true,
+            matchCount = 5,
+        )
+        assertEquals(1, single.matches.size)
+        assertEquals(true, single.isSingleMatch)
+        assertEquals("Solo · 1 Match", single.displayLabel)
     }
 }

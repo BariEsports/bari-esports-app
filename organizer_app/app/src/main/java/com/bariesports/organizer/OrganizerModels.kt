@@ -187,22 +187,27 @@ data class Tournament(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
     val mode: String = "Squad",
+    val isSingleMatch: Boolean = false,
     val pointsRules: PointsRules = PointsRules(),
     val teams: List<TeamRecord> = emptyList(),
     val matches: List<MatchInfo> = listOf(MatchInfo(matchNumber = 1)),
 ) {
     /** Avoids showing "Solo (Solo)" when the tournament name already equals the mode. */
     val displayLabel: String
-        get() = if (name.trim().equals(mode.trim(), ignoreCase = true)) {
-            name.trim()
-        } else {
-            "$name ($mode)"
+        get() {
+            val base = if (name.trim().equals(mode.trim(), ignoreCase = true)) {
+                name.trim()
+            } else {
+                "$name ($mode)"
+            }
+            return if (isSingleMatch) "$base · 1 Match" else "$base · ${matches.size} Matches"
         }
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
         put("name", name)
         put("mode", mode)
+        put("isSingleMatch", isSingleMatch)
         put("pointsRules", pointsRules.toJson())
         val tArr = JSONArray()
         teams.forEach { tArr.put(it.toJson()) }
@@ -230,9 +235,26 @@ data class Tournament(
                 id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
                 name = obj.optString("name", "Tournament"),
                 mode = obj.optString("mode", "Squad"),
+                isSingleMatch = obj.optBoolean("isSingleMatch", false),
                 pointsRules = PointsRules.fromJson(obj.optJSONObject("pointsRules")),
                 teams = teams,
                 matches = if (matches.isEmpty()) listOf(MatchInfo(matchNumber = 1)) else matches,
+            )
+        }
+
+        fun createWithMatchCount(
+            name: String,
+            mode: String,
+            isSingleMatch: Boolean,
+            matchCount: Int,
+        ): Tournament {
+            val safeCount = if (isSingleMatch) 1 else matchCount.coerceIn(1, 20)
+            val matches = (1..safeCount).map { MatchInfo(matchNumber = it) }
+            return Tournament(
+                name = name,
+                mode = mode,
+                isSingleMatch = isSingleMatch,
+                matches = matches,
             )
         }
     }
